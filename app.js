@@ -9,7 +9,6 @@
 // กำหนด URL ของ Google Apps Script Web App ของคุณที่นี่ เพื่อใช้เป็นค่าเริ่มต้นถาวรสำหรับนักเรียนทุกคน
 // เช่น: const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxxx/exec';
 const DEFAULT_API_URL = '/api/quiz';
-const QUESTION_IMPORT_ENABLED = false;
 
 // ดึงค่า API URL จาก Query Parameter ใน URL (ถ้ามี) เช่น index.html?api=https://...
 const urlParams = new URLSearchParams(window.location.search);
@@ -107,17 +106,6 @@ const dashboardSettingsBtn = document.getElementById('dashboard-settings-btn');
 const subjectsContainer = document.getElementById('subjects-container');
 const dashboardStatusBanner = document.getElementById('dashboard-status-banner');
 const leaderboardBody = document.getElementById('leaderboard-body');
-const examSetPanel = document.getElementById('exam-set-panel');
-const examSetStatus = document.getElementById('exam-set-status');
-const examSetName = document.getElementById('exam-set-name');
-const examSetDescription = document.getElementById('exam-set-description');
-const examSetQuestionIds = document.getElementById('exam-set-question-ids');
-const createExamSetBtn = document.getElementById('create-exam-set-btn');
-const questionFileInput = document.getElementById('question-file-input');
-const importQuestionFileBtn = document.getElementById('import-question-file-btn');
-const examSetsList = document.getElementById('exam-sets-list');
-const importJobsList = document.getElementById('import-jobs-list');
-const competitionSetsList = document.getElementById('competition-sets-list');
 
 // Quiz Elements
 const quizSubjectDisplay = document.getElementById('quiz-subject-display');
@@ -279,14 +267,6 @@ function checkSession() {
     if (updateApiWarningState()) {
       loadSubjects();
       loadLeaderboard();
-      loadCompetitionSets();
-      if (studentSession.role === 'admin' || studentSession.role === 'instructor') {
-        examSetPanel.style.display = 'block';
-        loadExamSets();
-        if (QUESTION_IMPORT_ENABLED) loadImportJobs();
-      } else {
-        examSetPanel.style.display = 'none';
-      }
     }
   } else {
     showScreen('login');
@@ -530,8 +510,18 @@ async function loadLeaderboard() {
         return;
       }
 
+      const validRecords = res.leaderboard.filter(record => {
+        return Number.isInteger(record.rank) && Number.isInteger(record.score) &&
+          Number.isInteger(record.totalQuestions) && record.totalQuestions > 0 &&
+          record.score >= 0 && record.score <= record.totalQuestions &&
+          Number.isInteger(record.durationSeconds) && record.durationSeconds >= 0;
+      });
+      if (validRecords.length !== res.leaderboard.length) {
+        throw new Error('พบข้อมูลคะแนนไม่สมบูรณ์ในบอร์ดคะแนน');
+      }
+
       leaderboardBody.innerHTML = '';
-      res.leaderboard.forEach(record => {
+      validRecords.forEach(record => {
         const row = document.createElement('tr');
         row.className = `rank-${record.rank}`;
 
@@ -837,95 +827,6 @@ async function submitQuiz() {
     }
   }
 }
-
-function showExamSetStatus(message, isError = false) {
-  examSetStatus.textContent = message;
-  examSetStatus.style.display = 'block';
-  examSetStatus.style.color = isError ? 'var(--color-error)' : 'var(--color-success)';
-}
-
-async function loadExamSets() {
-  if (!examSetsList) return;
-  examSetsList.textContent = 'กำลังโหลดชุดข้อสอบ...';
-  try {
-    const res = await postAPI('getExamSets');
-    if (!res.success) throw new Error(res.message || 'โหลดชุดข้อสอบไม่สำเร็จ');
-    examSetsList.innerHTML = res.examSets.length ? res.examSets.map(set => `<div class="settings-box"><strong>${escapeHtml(set.name)}</strong><div>${escapeHtml(set.description || '')}</div><div>จำนวนคำถามที่ใช้งานได้: ${Number(set.questionCount) || 0}</div><span class="status-badge ${set.status === 'published' && set.questionCount > 0 ? 'passed' : ''}">${escapeHtml(set.status)}</span>${set.status !== 'published' ? `<button class="btn btn-outline publish-exam-set" data-set-id="${escapeHtml(set.examSetId)}" style="margin-left:8px;padding:4px 8px">เผยแพร่</button>` : ''}</div>`).join('') : '<div style="color:var(--color-text-muted)">ยังไม่มีชุดข้อสอบ</div>';
-    examSetsList.querySelectorAll('.publish-exam-set').forEach(btn => btn.addEventListener('click', async () => {
-      const publish = await postAPI('publishExamSet', { examSetId: btn.dataset.setId, status: 'published' });
-      if (!publish.success) return showExamSetStatus(publish.message || 'เผยแพร่ไม่สำเร็จ', true);
-      showExamSetStatus('เผยแพร่ชุดข้อสอบแล้ว', false); loadExamSets(); loadCompetitionSets();
-    }));
-  } catch (err) {
-    examSetsList.textContent = err.message;
-  }
-}
-
-async function loadImportJobs() {
-  if (!importJobsList) return;
-  try {
-    const res = await postAPI('getImportJobs');
-    if (!res.success) throw new Error(res.message || 'โหลดงานนำเข้าไม่สำเร็จ');
-    const manualTemplate = 'Q: คำถาม\nA. ตัวเลือกที่ 1\nB. [ANSWER:ตัวเลือกที่ถูกต้อง]\nC. ตัวเลือกที่ 3\nD. ตัวเลือกที่ 4';
-    importJobsList.innerHTML = res.jobs.length ? res.jobs.map(job => `<div class="settings-box" style="margin-top:8px"><strong>${escapeHtml(job.jobId)}</strong> - ${escapeHtml(job.fileName)} <span class="status-badge">${escapeHtml(job.status)}</span>${job.status !== 'approved' ? `<p style="font-size:.85rem">ตรวจและแก้ข้อความด้านล่างก่อนอนุมัติ สำหรับไฟล์ DOC/PDF ให้วางข้อความตามรูปแบบตัวอย่าง</p><textarea class="form-control import-preview" data-job-id="${escapeHtml(job.jobId)}" rows="8">${escapeHtml(job.preview || manualTemplate)}</textarea><div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap"><input class="form-control import-subject" data-job-id="${escapeHtml(job.jobId)}" placeholder="รหัสวิชา เช่น MATH01"><button class="btn btn-primary approve-import" data-job-id="${escapeHtml(job.jobId)}">อนุมัติเข้า Questions</button></div>` : ''}</div>`).join('') : '<div style="color:var(--color-text-muted)">ยังไม่มีงานนำเข้า</div>';
-    importJobsList.querySelectorAll('.approve-import').forEach(btn => btn.addEventListener('click', async () => {
-      const subject = importJobsList.querySelector(`.import-subject[data-job-id="${CSS.escape(btn.dataset.jobId)}"]`);
-      const preview = importJobsList.querySelector(`.import-preview[data-job-id="${CSS.escape(btn.dataset.jobId)}"]`);
-      if (!subject || !subject.value.trim()) return showExamSetStatus('กรุณาระบุรหัสวิชา', true);
-      btn.disabled = true;
-      try { const approved = await postAPI('approveImportJob', { jobId: btn.dataset.jobId, subjectCode: subject.value.trim(), previewText: preview ? preview.value : '' }); if (!approved.success) throw new Error(approved.message || 'อนุมัติไม่สำเร็จ'); showExamSetStatus(`นำเข้า ${approved.imported} ข้อแล้ว รหัสข้อสอบถูกเติมในช่องสร้างชุดข้อสอบ`, false); if (Array.isArray(approved.questionIds)) examSetQuestionIds.value = approved.questionIds.join(','); loadImportJobs(); } catch (err) { showExamSetStatus(err.message, true); } finally { btn.disabled = false; }
-    }));
-  } catch (err) { importJobsList.textContent = err.message; }
-}
-
-async function loadCompetitionSets() {
-  if (!competitionSetsList) return;
-  try {
-    const res = await postAPI('getExamSets');
-    if (!res.success) throw new Error(res.message || 'โหลดชุดแข่งขันไม่สำเร็จ');
-    const availableSets = res.examSets.filter(set => set.status === 'published' && Number(set.questionCount) > 0);
-    if (!availableSets.length) { competitionSetsList.innerHTML = '<div style="color:var(--color-text-muted)">ยังไม่มีชุดแข่งขันที่มีคำถามพร้อมใช้งาน</div>'; return; }
-    competitionSetsList.innerHTML = availableSets.map(set => `<div class="subject-card"><div class="subject-code">แข่งขัน</div><div class="subject-name">${escapeHtml(set.name)}</div><p>${escapeHtml(set.description || '')}</p><button class="btn btn-primary competition-start" data-set-id="${escapeHtml(set.examSetId)}" data-set-name="${escapeHtml(set.name)}">เริ่มทำชุดนี้</button></div>`).join('');
-    competitionSetsList.querySelectorAll('.competition-start').forEach(btn => btn.addEventListener('click', () => startExamSet(btn.dataset.setId, btn.dataset.setName)));
-  } catch (err) { competitionSetsList.textContent = err.message; }
-}
-
-async function startExamSet(examSetId, name) {
-  if (!confirm(`เริ่มชุดข้อสอบ ${name} หรือไม่?`)) return;
-  try {
-    const res = await postAPI('getExamSetQuestions', { examSetId });
-    if (!res.success || !Array.isArray(res.questions) || !res.questions.length) throw new Error(res.message || 'ชุดข้อสอบยังไม่มีคำถาม');
-    startQuiz(`SET:${examSetId}`, name, 'Exam', res.questions.length, shuffleArray(res.questions));
-  } catch (err) { alert(err.message); }
-}
-
-if (createExamSetBtn) createExamSetBtn.addEventListener('click', async () => {
-  const ids = examSetQuestionIds.value.split(',').map(v => v.trim()).filter(Boolean);
-  if (!examSetName.value.trim() || !ids.length) return showExamSetStatus('กรุณากรอกชื่อและรหัสข้อสอบ', true);
-  createExamSetBtn.disabled = true;
-  try {
-    const res = await postAPI('createExamSet', { name: examSetName.value.trim(), description: examSetDescription.value.trim(), questionIds: ids });
-    if (!res.success) throw new Error(res.message || 'สร้างชุดข้อสอบไม่สำเร็จ');
-    showExamSetStatus(`สร้างชุดข้อสอบ ${res.examSetId} แล้ว (สถานะร่าง)`, false);
-    examSetName.value = ''; examSetDescription.value = ''; examSetQuestionIds.value = '';
-    loadExamSets();
-  } catch (err) { showExamSetStatus(err.message, true); } finally { createExamSetBtn.disabled = false; }
-});
-
-if (QUESTION_IMPORT_ENABLED && importQuestionFileBtn) importQuestionFileBtn.addEventListener('click', async () => {
-  const file = questionFileInput.files && questionFileInput.files[0];
-  if (!file) return showExamSetStatus('กรุณาเลือกไฟล์ก่อนอัปโหลด', true);
-  if (file.size > 6 * 1024 * 1024) return showExamSetStatus('ไฟล์ต้องมีขนาดไม่เกิน 6 MB', true);
-  importQuestionFileBtn.disabled = true;
-  try {
-    const base64 = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = reject; reader.readAsDataURL(file); });
-    const res = await postAPI('importQuestionFile', { fileName: file.name, mimeType: file.type || 'application/octet-stream', contentBase64: base64 });
-    if (!res.success) throw new Error(res.message || 'อัปโหลดไม่สำเร็จ');
-    showExamSetStatus(`อัปโหลดสำเร็จ เลขที่งาน ${res.jobId}: ${res.status}`, false);
-    questionFileInput.value = '';
-    loadImportJobs();
-  } catch (err) { showExamSetStatus(err.message, true); } finally { importQuestionFileBtn.disabled = false; }
-});
 
 // Render result values and Guided Feedback (Active Learning)
 function renderResults(data) {
