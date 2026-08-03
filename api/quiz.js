@@ -1,6 +1,21 @@
 // The deployment URL is public configuration, not a credential. Keep it pinned
 // here so a stale Vercel environment variable cannot route login to old code.
 const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyXZdiNESW9PrTZmFBhJVG_ZN-ebISnigJQFshCzduU36AGMbsm517pRYbPu4yNYqRZrw/exec';
+const DISABLED_ACTIONS = new Set([
+  'getExamSets',
+  'getExamSetQuestions',
+  'createExamSet',
+  'publishExamSet',
+  'importQuestionFile',
+  'getImportJobs',
+  'approveImportJob'
+]);
+
+function isDisabledFeatureRequest(body) {
+  if (!body || typeof body !== 'object') return false;
+  return DISABLED_ACTIONS.has(body.action) ||
+    (body.action === 'submitQuiz' && String(body.subjectCode || '').trim().startsWith('SET:'));
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -9,7 +24,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const payload = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if (isDisabledFeatureRequest(body)) {
+      return res.status(403).json({ success: false, message: 'ระบบนำเข้าข้อสอบและชุดข้อสอบแข่งขันถูกปิดใช้งาน' });
+    }
+    const payload = JSON.stringify(body);
     const upstream = await requestAppsScript(GOOGLE_APPS_SCRIPT_URL, 'POST', payload);
     const text = upstream.body;
     const contentType = upstream.contentType;
