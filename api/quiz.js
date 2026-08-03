@@ -1,6 +1,6 @@
 // The deployment URL is public configuration, not a credential. Keep it pinned
 // here so a stale Vercel environment variable cannot route login to old code.
-const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby9FQ1EM2NMXhXq493Pc3lfmaBnY6msoonL1Jd8juA0p6k4lJIMyUzkOEnzcYqdxSeB5w/exec';
+const GOOGLE_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxP1Qyrp3i_6C2ug5IvXw0w3fnu4_g0KoyU0caZWg7eqTJmzaJYF89D1NdFnhqq6kForw/exec';
 const DISABLED_ACTIONS = new Set([
   'getExamSets',
   'getExamSetQuestions',
