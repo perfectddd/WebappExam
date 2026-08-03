@@ -26,7 +26,11 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     if (isDisabledFeatureRequest(body)) {
-      return res.status(403).json({ success: false, message: 'ระบบนำเข้าข้อสอบและชุดข้อสอบแข่งขันถูกปิดใช้งาน' });
+      return res.status(410).json({
+        success: false,
+        code: 'FEATURE_DISABLED',
+        message: 'ระบบนำเข้าข้อสอบและชุดข้อสอบแข่งขันถูกปิดใช้งาน'
+      });
     }
     const payload = JSON.stringify(body);
     const upstream = await requestAppsScript(GOOGLE_APPS_SCRIPT_URL, 'POST', payload);
