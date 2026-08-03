@@ -24,6 +24,22 @@ function canonicalHeaders() {
 }
 
 {
+  const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', 'Total Questions']);
+  assert.equal(schema.valid, true);
+  assert.equal(schema.kind, 'legacy_core');
+  assert.equal(schema.totalQuestions, 5);
+  assert.equal(schema.mode, -1);
+}
+
+{
+  const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', '']);
+  assert.equal(schema.valid, true);
+  assert.equal(schema.kind, 'legacy_blank_total_only');
+  assert.equal(schema.totalQuestions, 5);
+  assert.equal(schema.durationSeconds, -1);
+}
+
+{
   const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', '', 'Mode', 'DurationSeconds']);
   assert.equal(schema.valid, true);
   assert.equal(schema.kind, 'legacy_blank_f1');
@@ -39,7 +55,8 @@ function canonicalHeaders() {
 
 {
   const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', '', 'Mode', 'Duration']);
-  assert.equal(schema.valid, false);
+  assert.equal(schema.valid, true);
+  assert.equal(schema.durationSeconds, 7);
 }
 
 {
@@ -62,6 +79,19 @@ function canonicalHeaders() {
   assert.equal(response.success, true);
   assert.equal(response.leaderboard.length, 1);
   assert.equal(response.leaderboard[0].score, 3);
+  assert.equal(response.leaderboard[0].totalQuestions, 10);
+}
+
+{
+  const scores = [
+    ['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', 'Total Questions'],
+    ['2026-08-03T00:00:00Z', '1001', 'Legacy', 'LAW', 3, 10]
+  ];
+  const sheetFor = data => ({ getDataRange: () => ({ getValues: () => data }) });
+  const response = handleGetLeaderboard({
+    getSheetByName: name => name === 'Scores' ? sheetFor(scores) : sheetFor([['SubjectCode', 'SubjectName'], ['LAW', 'Law']])
+  });
+  assert.equal(response.success, true);
   assert.equal(response.leaderboard[0].totalQuestions, 10);
 }
 
