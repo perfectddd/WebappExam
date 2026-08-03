@@ -106,6 +106,7 @@ const dashboardSettingsBtn = document.getElementById('dashboard-settings-btn');
 const subjectsContainer = document.getElementById('subjects-container');
 const dashboardStatusBanner = document.getElementById('dashboard-status-banner');
 const leaderboardBody = document.getElementById('leaderboard-body');
+const leaderboardSection = document.getElementById('leaderboard-section');
 
 // Quiz Elements
 const quizSubjectDisplay = document.getElementById('quiz-subject-display');
@@ -417,6 +418,7 @@ resultRetryWrongBtn.addEventListener('click', () => {
 
 // Load subjects dynamically
 async function loadSubjects() {
+  setLeaderboardVisibility('Exam');
   subjectsContainer.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px 0; color: var(--color-text-muted);">กำลังโหลดรายชื่อวิชา...</div>`;
 
   try {
@@ -471,6 +473,7 @@ async function loadSubjects() {
             modeButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             selectedMode = btn.dataset.mode;
+            setLeaderboardVisibility(selectedMode);
           });
         });
 
@@ -492,6 +495,15 @@ async function loadSubjects() {
   } catch (err) {
     subjectsContainer.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px 0; color: var(--color-error);">เกิดข้อผิดพลาดในการโหลดวิชา กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต</div>`;
   }
+}
+
+// Leaderboard is relevant only while the selected assessment mode is Exam.
+// Scores from Practice are never submitted to it by the backend.
+function setLeaderboardVisibility(mode) {
+  if (!leaderboardSection) return;
+  const isExam = mode === 'Exam';
+  leaderboardSection.hidden = !isExam;
+  leaderboardSection.setAttribute('aria-hidden', String(!isExam));
 }
 
 // Load Leaderboard dynamically
