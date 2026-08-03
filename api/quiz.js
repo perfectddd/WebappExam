@@ -48,19 +48,20 @@ export default async function handler(req, res) {
   }
 }
 
-function requestAppsScript(url, method, body, redirects = 0) {
+function requestAppsScript(url, method, body, redirects = 0, requestHeaders = null) {
   return new Promise((resolve, reject) => {
+    const headers = requestHeaders || (method === 'POST' ? {
+      'Content-Type': 'text/plain; charset=utf-8',
+      Accept: 'application/json',
+      'Content-Length': Buffer.byteLength(body)
+    } : { Accept: 'application/json' });
     const request = https.request(url, {
       method,
-      headers: method === 'POST' ? {
-        'Content-Type': 'text/plain; charset=utf-8',
-        Accept: 'application/json',
-        'Content-Length': Buffer.byteLength(body)
-      } : { Accept: 'application/json' }
+      headers
     }, response => {
       if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location && redirects < 3) {
         response.resume();
-        requestAppsScript(response.headers.location, 'GET', '', redirects + 1).then(resolve, reject);
+        requestAppsScript(response.headers.location, method, body, redirects + 1, headers).then(resolve, reject);
         return;
       }
       let data = '';
