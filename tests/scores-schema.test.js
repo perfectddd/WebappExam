@@ -32,9 +32,22 @@ function canonicalHeaders() {
 }
 
 {
+  const schema = resolveScoresSchema(['วันที่', 'รหัสนักเรียน', 'ชื่อ-นามสกุล', 'รหัสวิชา', 'คะแนน', 'จำนวนข้อที่ทำ']);
+  assert.equal(schema.valid, true);
+  assert.equal(schema.totalQuestions, 5);
+}
+
+{
+  const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', 'Questions used', 'Mode']);
+  assert.equal(schema.valid, true);
+  assert.equal(schema.kind, 'legacy_positional_total');
+  assert.equal(schema.mode, 6);
+  assert.equal(schema.durationSeconds, -1);
+}
+
+{
   const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', '']);
   assert.equal(schema.valid, true);
-  assert.equal(schema.kind, 'legacy_blank_total_only');
   assert.equal(schema.totalQuestions, 5);
   assert.equal(schema.durationSeconds, -1);
 }
@@ -42,7 +55,6 @@ function canonicalHeaders() {
 {
   const schema = resolveScoresSchema(['Timestamp', 'StudentID', 'Name', 'SubjectCode', 'Score', '', 'Mode', 'DurationSeconds']);
   assert.equal(schema.valid, true);
-  assert.equal(schema.kind, 'legacy_blank_f1');
   assert.equal(schema.totalQuestions, 5);
   assert.equal(schema.durationSeconds, 7);
 

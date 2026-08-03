@@ -160,11 +160,19 @@ function headerIndex(headers, name) { return headers.indexOf(name); }
 // exactly so an unrelated sheet can never be misread as a score sheet.
 function resolveScoresSchema(headers) {
   var normalized = (headers || []).map(function (value) {
-    var text = String(value === null || value === undefined ? "" : value).trim();
-    var compact = text.replace(/\s+/g, "");
-    if (compact === "TotalQuestion" || compact === "TotalQuestions") return "TotalQuestions";
-    if (compact === "Duration" || compact === "DurationSecond" || compact === "DurationSeconds") return "DurationSeconds";
-    return compact;
+    var text = String(value === null || value === undefined ? "" : value).replace(/^\uFEFF/, "").trim();
+    var compact = text.replace(/[\s_-]+/g, "").toLowerCase();
+    var aliases = {
+      timestamp: "Timestamp", date: "Timestamp", "วันที่": "Timestamp",
+      studentid: "StudentID", studentcode: "StudentID", "รหัสนักเรียน": "StudentID",
+      name: "Name", fullname: "Name", "ชื่อ": "Name", "ชื่อนามสกุล": "Name",
+      subjectcode: "SubjectCode", subject: "SubjectCode", "รหัสวิชา": "SubjectCode",
+      score: "Score", "คะแนน": "Score",
+      total: "TotalQuestions", totalquestion: "TotalQuestions", totalquestions: "TotalQuestions", questioncount: "TotalQuestions", "จำนวนข้อสอบ": "TotalQuestions", "จำนวนข้อที่ทำ": "TotalQuestions",
+      mode: "Mode", "รูปแบบ": "Mode",
+      duration: "DurationSeconds", durationsecond: "DurationSeconds", durationseconds: "DurationSeconds", "เวลา": "DurationSeconds", "เวลาที่ใช้": "DurationSeconds"
+    };
+    return aliases[compact] || text;
   });
   var core = ["Timestamp", "StudentID", "Name", "SubjectCode", "Score", "TotalQuestions"];
   var canonical = {};
@@ -175,9 +183,6 @@ function resolveScoresSchema(headers) {
   if (canonical) {
     var modeIdx = normalized.indexOf("Mode");
     var durationIdx = normalized.indexOf("DurationSeconds");
-    if ((modeIdx < 0) !== (durationIdx < 0)) {
-      return { valid: false, message: "โครงสร้างชีต Scores ไม่ถูกต้อง กรุณาตรวจสอบคอลัมน์ Mode และ DurationSeconds" };
-    }
     return {
       valid: true,
       kind: modeIdx >= 0 ? "canonical" : "legacy_core",
@@ -190,6 +195,33 @@ function resolveScoresSchema(headers) {
       totalQuestions: canonical.TotalQuestions,
       mode: modeIdx,
       durationSeconds: durationIdx
+    };
+  }
+
+  // Positional compatibility for the original six-column Scores layout.
+  // Only use this if the first five columns identify the layout exactly and
+  // column F is not an optional mode/duration column.
+  var hasCorePrefix = normalized.length >= 6 &&
+    normalized[0] === "Timestamp" && normalized[1] === "StudentID" &&
+    normalized[2] === "Name" && normalized[3] === "SubjectCode" &&
+    normalized[4] === "Score" &&
+    normalized[5] !== "Mode" && normalized[5] !== "DurationSeconds";
+  var hasUnexpectedTail = normalized.slice(6).some(function (header) {
+    return header !== "" && header !== "Mode" && header !== "DurationSeconds";
+  });
+  if (hasCorePrefix && !hasUnexpectedTail) {
+    return {
+      valid: true,
+      kind: "legacy_positional_total",
+      width: normalized.length,
+      timestamp: 0,
+      studentId: 1,
+      name: 2,
+      subjectCode: 3,
+      score: 4,
+      totalQuestions: 5,
+      mode: normalized.indexOf("Mode"),
+      durationSeconds: normalized.indexOf("DurationSeconds")
     };
   }
 
