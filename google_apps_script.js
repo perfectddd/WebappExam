@@ -159,18 +159,28 @@ function headerIndex(headers, name) { return headers.indexOf(name); }
 // remain in the original positions; treat that layout only when G/H match
 // exactly so an unrelated sheet can never be misread as a score sheet.
 function resolveScoresSchema(headers) {
-  var normalized = (headers || []).map(function (value) { return String(value === null || value === undefined ? "" : value).trim(); });
-  var required = ["Timestamp", "StudentID", "Name", "SubjectCode", "Score", "TotalQuestions", "Mode", "DurationSeconds"];
+  var normalized = (headers || []).map(function (value) {
+    var text = String(value === null || value === undefined ? "" : value).trim();
+    var compact = text.replace(/\s+/g, "");
+    if (compact === "TotalQuestion" || compact === "TotalQuestions") return "TotalQuestions";
+    if (compact === "Duration" || compact === "DurationSecond" || compact === "DurationSeconds") return "DurationSeconds";
+    return compact;
+  });
+  var core = ["Timestamp", "StudentID", "Name", "SubjectCode", "Score", "TotalQuestions"];
   var canonical = {};
-  for (var i = 0; i < required.length; i++) {
-    canonical[required[i]] = normalized.indexOf(required[i]);
-    if (canonical[required[i]] < 0) canonical = null;
-    if (!canonical) break;
+  for (var i = 0; i < core.length; i++) {
+    canonical[core[i]] = normalized.indexOf(core[i]);
+    if (canonical[core[i]] < 0) { canonical = null; break; }
   }
   if (canonical) {
+    var modeIdx = normalized.indexOf("Mode");
+    var durationIdx = normalized.indexOf("DurationSeconds");
+    if ((modeIdx < 0) !== (durationIdx < 0)) {
+      return { valid: false, message: "โครงสร้างชีต Scores ไม่ถูกต้อง กรุณาตรวจสอบคอลัมน์ Mode และ DurationSeconds" };
+    }
     return {
       valid: true,
-      kind: "canonical",
+      kind: modeIdx >= 0 ? "canonical" : "legacy_core",
       width: normalized.length,
       timestamp: canonical.Timestamp,
       studentId: canonical.StudentID,
@@ -178,8 +188,8 @@ function resolveScoresSchema(headers) {
       subjectCode: canonical.SubjectCode,
       score: canonical.Score,
       totalQuestions: canonical.TotalQuestions,
-      mode: canonical.Mode,
-      durationSeconds: canonical.DurationSeconds
+      mode: modeIdx,
+      durationSeconds: durationIdx
     };
   }
 
@@ -204,6 +214,29 @@ function resolveScoresSchema(headers) {
     };
   }
 
+  // Some early sheets left the TotalQuestions header blank and did not yet
+  // have Mode/DurationSeconds. The sixth column is still unambiguously the
+  // total because the first five headers match the score schema exactly.
+  var isLegacyCoreBlankTotal = normalized.length === 6 &&
+    normalized[0] === "Timestamp" && normalized[1] === "StudentID" &&
+    normalized[2] === "Name" && normalized[3] === "SubjectCode" &&
+    normalized[4] === "Score" && normalized[5] === "";
+  if (isLegacyCoreBlankTotal) {
+    return {
+      valid: true,
+      kind: "legacy_blank_total_only",
+      width: normalized.length,
+      timestamp: 0,
+      studentId: 1,
+      name: 2,
+      subjectCode: 3,
+      score: 4,
+      totalQuestions: 5,
+      mode: -1,
+      durationSeconds: -1
+    };
+  }
+
   return { valid: false, message: "โครงสร้างชีต Scores ไม่ถูกต้อง กรุณาตรวจสอบหัวคอลัมน์" };
 }
 
@@ -220,8 +253,8 @@ function buildScoreRow(schema, record) {
   row[schema.subjectCode] = record.subjectCode;
   row[schema.score] = record.score;
   row[schema.totalQuestions] = record.totalQuestions;
-  row[schema.mode] = record.mode;
-  row[schema.durationSeconds] = record.durationSeconds;
+  if (schema.mode >= 0) row[schema.mode] = record.mode;
+  if (schema.durationSeconds >= 0) row[schema.durationSeconds] = record.durationSeconds;
   return row;
 }
 
@@ -543,13 +576,13 @@ function handleGetLeaderboard(ss) {
   for (var i = 1; i < data.length; i++) {
     var row = data[i];
     // Filter only Exam mode
-    var mode = String(row[schema.mode] || "").trim();
+    var mode = schema.mode >= 0 ? String(row[schema.mode] || "").trim() : "Exam";
     if (mode.toLowerCase() === "practice") continue;
     if (mode.toLowerCase() !== "exam") continue;
 
     var rawScore = Number(row[schema.score]);
     var rawTotal = Number(row[schema.totalQuestions]);
-    var rawDuration = Number(row[schema.durationSeconds]);
+    var rawDuration = schema.durationSeconds >= 0 ? Number(row[schema.durationSeconds]) : 99999;
     if (!isNonNegativeInteger(rawScore) || !isNonNegativeInteger(rawTotal) || rawTotal === 0 || rawScore > rawTotal || !isNonNegativeInteger(rawDuration)) continue;
     var percent = rawScore / rawTotal;
     
