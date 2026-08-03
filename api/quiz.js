@@ -61,7 +61,10 @@ function requestAppsScript(url, method, body, redirects = 0, requestHeaders = nu
     }, response => {
       if (response.statusCode >= 300 && response.statusCode < 400 && response.headers.location && redirects < 3) {
         response.resume();
-        requestAppsScript(response.headers.location, method, body, redirects + 1, headers).then(resolve, reject);
+        requestAppsScript(response.headers.location, 'GET', '', redirects + 1, {
+          Accept: 'application/json',
+          'Content-Length': '0'
+        }).then(resolve, reject);
         return;
       }
       let data = '';

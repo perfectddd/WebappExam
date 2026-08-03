@@ -51,10 +51,13 @@ vm.runInContext(source, context, { filename: 'api/quiz.js' });
   assert.equal(result.status, 200);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].options.method, 'POST');
-  assert.equal(calls[1].options.method, 'POST');
-  assert.deepEqual(calls[1].options.headers, calls[0].options.headers);
-  assert.deepEqual(calls[1].writes, [payload]);
-  console.log('Proxy redirect preservation tests passed');
+  assert.equal(calls[1].options.method, 'GET');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[1].options.headers)), {
+    Accept: 'application/json',
+    'Content-Length': '0'
+  });
+  assert.deepEqual(calls[1].writes, []);
+  console.log('Apps Script redirect GET tests passed');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
